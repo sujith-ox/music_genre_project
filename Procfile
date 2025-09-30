@@ -1,0 +1,1 @@
+web: gunicorn music_genre_project.wsgi:application

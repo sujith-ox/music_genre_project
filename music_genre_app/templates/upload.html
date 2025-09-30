@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>🎵 BeatDetect - Music Genre Prediction</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(to right, #74ebd5, #acb6e5);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .upload-container {
+            max-width: 500px;
+            margin: 120px auto;
+            padding: 40px;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            text-align: center;
+            transition: transform 0.3s;
+        }
+        .upload-container:hover {
+            transform: translateY(-5px);
+        }
+        h2 {
+            font-weight: 700;
+            color: #333333;
+            margin-bottom: 15px;
+        }
+        p.subtitle {
+            font-size: 0.95rem;
+            color: #555;
+            margin-bottom: 25px;
+        }
+        input[type="file"] {
+            display: none;
+        }
+        .custom-file-upload {
+            display: inline-block;
+            padding: 12px 25px;
+            cursor: pointer;
+            border-radius: 50px;
+            background: linear-gradient(135deg, #90caf9, #42a5f5);
+            color: #fff;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        .custom-file-upload:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+        }
+        .btn-predict {
+            margin-top: 30px;
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            border-radius: 50px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        .btn-predict:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+        }
+        #file-chosen {
+            margin-left: 10px;
+            font-style: italic;
+            color: #555;
+        }
+        .badge {
+            margin: 2px;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        .bg-purple {
+            background-color: #6f42c1;
+            color: #fff;
+        }
+
+        /* Audio Preview */
+        #audio-preview {
+            display: none;
+            margin-top: 25px;
+            text-align: center;
+        }
+        #waveform {
+            border-radius: 12px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.15);
+            margin-bottom: 8px;
+        }
+        #audio-info {
+            font-size: 0.9rem;
+            color: #555;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="upload-container">
+        <h2>🎵 BeatDetect</h2>
+        <p class="subtitle">Upload an audio file to predict its genre</p>
+
+        <!-- Display messages -->
+        {% if messages %}
+          {% for message in messages %}
+            <div class="alert alert-warning alert-dismissible fade show mt-3" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+
+        <!-- File Upload Form -->
+        <form method="POST" enctype="multipart/form-data">
+            {% csrf_token %}
+            <label class="custom-file-upload">
+                Choose Audio File
+                <input type="file" name="audio_file" id="audio_file" required>
+            </label>
+            <span id="file-chosen">No file chosen</span>
+            <br>
+            <button type="submit" class="btn btn-primary btn-predict">Predict Genre</button>
+        </form>
+
+        <!-- Audio Preview -->
+        <div id="audio-preview">
+            <div id="waveform"></div>
+            <p id="audio-info"></p>
+        </div>
+
+        <!-- Supported Genres -->
+        <p class="text-muted mt-4">Supported Genres:</p>
+        <div>
+            <span class="badge bg-danger">Disco</span>
+            <span class="badge bg-primary">Pop</span>
+            <span class="badge bg-warning text-dark">Classical</span>
+            <span class="badge bg-secondary">Metal</span>
+            <span class="badge bg-info text-dark">Rock</span>
+            <span class="badge bg-success">Blues</span>
+            <span class="badge bg-dark">HipHop</span>
+            <span class="badge bg-purple">Reggae</span>
+            <span class="badge bg-success">Country</span>
+            <span class="badge bg-primary">Jazz</span>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/wavesurfer.js"></script>
+    <script>
+        const actualBtn = document.getElementById('audio_file');
+        const fileChosen = document.getElementById('file-chosen');
+        const audioPreview = document.getElementById('audio-preview');
+        const audioInfo = document.getElementById('audio-info');
+        let wavesurfer = null;
+
+        function formatDuration(sec) {
+            const minutes = Math.floor(sec / 60);
+            const seconds = Math.floor(sec % 60);
+            return `${minutes}:${seconds.toString().padStart(2,'0')}`;
+        }
+
+        actualBtn.addEventListener('change', function(){
+            const file = this.files[0];
+            if(!file) { 
+                fileChosen.textContent = "No file chosen"; 
+                audioPreview.style.display = "none"; 
+                return; 
+            }
+
+            const allowedExtensions = /(\.wav|\.mp3)$/i;
+            if(!allowedExtensions.exec(file.name)){
+                alert("❌ Unsupported format. Please upload .wav or .mp3.");
+                this.value = ''; 
+                fileChosen.textContent = "No file chosen"; 
+                audioPreview.style.display = "none"; 
+                return;
+            }
+
+            fileChosen.textContent = file.name;
+            audioPreview.style.display = "block";
+
+            // Initialize or reset Wavesurfer
+            if(wavesurfer) wavesurfer.destroy();
+            wavesurfer = WaveSurfer.create({
+                container: '#waveform',
+                waveColor: {
+                    gradient: ['#90caf9', '#42a5f5']
+                },
+                progressColor: '#1976d2',
+                height: 70,
+                barWidth: 2,
+                responsive: true
+            });
+
+            const reader = new FileReader();
+            reader.onload = function(e){
+                wavesurfer.loadBlob(file);
+            }
+            reader.readAsArrayBuffer(file);
+
+            wavesurfer.on('ready', function(){
+                const sizeMB = (file.size / 1024 / 1024).toFixed(2);
+                const durationFormatted = formatDuration(wavesurfer.getDuration());
+                audioInfo.textContent = `Size: ${sizeMB} MB | Duration: ${durationFormatted}`;
+            });
+        });
+    </script>
+</body>
+</html>
